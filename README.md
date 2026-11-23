@@ -287,7 +287,7 @@ Run [model_generate.py](examples/model_generate.py) with `python examples/model_
 
 ## 📊 Results
 
-Zero-shot results from [the paper, Tables 1–3](https://arxiv.org/html/2602.11958v2#S5).
+Zero-shot results from Tables 1–3 of the camera-ready version of [the paper](https://arxiv.org/abs/2602.11958).
 All models are trained on FineWeb-Edu with a 4K context, using 10B tokens at 340M scale and 100B tokens at 1.3B scale.
 Per-task results are available in the paper and on the [project page](https://muoncat.github.io/ramnet_web/#results).
 
@@ -295,29 +295,32 @@ Per-task results are available in the paper and on the [project page](https://mu
 |----------------|---------------:|----------------:|-------------:|------------------------:|---------------:|
 | ***340M***     |                |                 |              |                         |                |
 | Transformer++  |          26.81 |            49.4 |         48.6 |                **35.1** |         100.7M |
-| Gated DeltaNet |          26.85 |            50.1 |         51.3 |                    26.1 |           8.5M |
-| Mamba2         |          26.23 |            50.6 |         35.0 |                    26.9 |          12.9M |
+| Gated DeltaNet |          26.85 |            50.1 |         51.3 |                    26.1 |           4.4M |
+| DeltaNet       |          27.61 |            49.8 |         54.5 |                    23.1 |           3.4M |
+| Mamba2         |          26.23 |            50.6 |         35.0 |                    26.9 |          13.0M |
 | GLA            |          30.03 |            49.2 |         13.3 |                    19.4 |           3.1M |
 | GSA            |          29.17 |            50.0 |         21.4 |                    18.0 |           3.1M |
+| MoM            |          28.27 |            49.1 |         45.8 |                    21.7 |           5.2M |
 | RAM-Net Top-8  |          26.89 |            50.3 |         64.7 |                    23.2 |       **0.4M** |
 | RAM-Net Top-16 |          26.23 |            50.5 |         65.1 |                    27.9 |           0.8M |
-| RAM-Net Top-32 |      **25.87** |        **50.9** |     **72.9** |                    32.0 |           1.6M |
+| RAM-Net Top-32 |      **25.87** |        **50.9** |     **72.9** |                    32.0 |           1.7M |
 | ***1.3B***     |                |                 |              |                         |                |
 | Transformer++  |          17.08 |            56.0 |         56.4 |                **49.8** |         201.3M |
-| Gated DeltaNet |          17.09 |            56.4 |         61.0 |                    39.5 |          17.0M |
-| Mamba2         |          15.96 |        **57.8** |         62.4 |                    37.5 |          26.0M |
+| Gated DeltaNet |      **15.85** |        **58.7** |         58.6 |                    41.3 |          17.0M |
+| Mamba2         |          15.96 |            57.8 |         62.4 |                    37.5 |          26.0M |
 | RAM-Net Top-8  |          16.49 |            57.4 |         65.0 |                    40.6 |       **0.8M** |
-| RAM-Net Top-16 |      **15.90** |        **57.8** |     **70.1** |                    39.0 |           1.6M |
+| RAM-Net Top-16 |          15.90 |            57.8 |     **70.1** |                    39.0 |           1.7M |
+| RAM-Net Top-32 |          16.02 |            58.1 |         67.0 |                    42.7 |           3.3M |
 
 - **Reasoning avg** is the average over the ten tasks from MMLU to WinoGrande in Table 1.
 - **S-NIAH avg** covers three needle-in-a-haystack tasks at context lengths from 1K to 16K, up to four times the training length.
-- **Real-world recall avg** is the average over the six recall-intensive tasks in Table 3.
-- **Active state** is the number of state elements accessed per step, which equals the total state size for non-RAM-Net models.
-  RAM-Net's total state is 26.2M elements at 340M and 52.4M at 1.3B, and Transformer++ is measured at 2K tokens.
+- **Real-world recall avg** is the average over the nine task/context settings across six recall-intensive tasks in Table 3.
+- **Active state** is the number of state elements accessed per step, which equals the total state size except for MoM and RAM-Net.
+  MoM's total state is 8.6M elements at 340M; RAM-Net's is 26.6M at 340M and 53.2M at 1.3B. Transformer++ is measured at 2K tokens.
 
-RAM-Net achieves the highest S-NIAH average and the lowest perplexity at both scales, while accessing at least 5× less state per step than Gated DeltaNet and 8× less than Mamba2.
-Moreover, increasing `K` consistently improves perplexity and retrieval, at the cost of more state access per step.
-In decoding throughput, RAM-Net with `K` = 8 matches GLA and exceeds Mamba2 and Gated DeltaNet (Figure 5 of the paper).
+RAM-Net achieves the highest S-NIAH average at both scales and the strongest real-world recall among recurrent models, while accessing less state per step than every baseline.
+It achieves the lowest WikiText perplexity at 340M; at 1.3B, Top-16 reaches 15.90, close to Gated DeltaNet's 15.85. Increasing `K` improves average reasoning accuracy at both scales, but the best setting depends on the task: at 1.3B, Top-16 leads RAM-Net on perplexity and S-NIAH, while Top-32 leads on reasoning and real-world recall.
+On a single RTX 3060 at batch size 64, RAM-Net with `K` = 8 achieves 2.0× the decoding throughput of the fastest compared baseline (Figure 5 of the paper).
 
 ## 🛠️ Development
 
