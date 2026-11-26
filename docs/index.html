@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e8e2d3">
+  <title>RAM-Net — Linear-Time Sequence Modeling with Sparsely Addressable State</title>
+  <meta name="description" content="Explore RAM-Net: a larger recurrent memory with sparse read and write access. An interactive explanation of Product Softmax, CAPE, Gated Sparse Update and the CUDA execution pipeline.">
+  <link rel="icon" href="assets/favicon.svg?v=logo-grid-20261028" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css?v=results-headings-20261126">
+  <script>
+    // These viewports always use compact layout, even before figures can be measured.
+    if (matchMedia('(aspect-ratio < 1/1), (max-width: 560px)').matches) document.documentElement.classList.add('compact-layout');
+    history.scrollRestoration = 'manual';
+    window.ramnetInitialHash = location.hash === '#top' ? '' : location.hash;
+    if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
+  </script>
+  <script src="assets/palette.js?v=logo-grid-20261028" data-palette="data/palette.json?v=decoding-20261126"></script>
+  <script defer src="assets/translations-zh.js?v=commonsense-20261126"></script><script defer src="assets/i18n.js?v=copy-review-20261126"></script>
+  <script defer src="assets/animation-runtime.js?v=section-fit-20261126"></script><script defer src="assets/exhibit-markup.js?v=section-fit-20261126"></script>
+  <script defer src="data/probes/niah_traces.js"></script><script defer src="data/probes/niah_slot_maps.js"></script><script defer src="data/probes/head_traces.js"></script>
+  <script defer src="assets/stage-timeline.js?v=i18n-20261008"></script>
+  <script defer src="animations/hardware.js?v=fixed-input-cadence-20261029"></script>
+  <script defer src="animations/attn_cmp.js?v=copy-review-20261126b"></script><script defer src="animations/ramnet_arch.js?v=section-fit-20261126"></script><script defer src="animations/product_softmax.js?v=section-fit-20261126"></script><script defer src="animations/cape.js?v=i18n-20261008"></script><script defer src="animations/gsu.js?v=section-fit-20261126"></script><script defer src="animations/cal_pipeline.js?v=section-fit-20261126"></script><script defer src="animations/niah_probe.js?v=section-fit-20261126"></script><script defer src="animations/head_probe.js?v=section-fit-20261126"></script>
+  <script defer src="animations/slot_usage.js?v=section-fit-20261126"></script><script defer src="assets/exhibit-host.js?v=section-fit-20261126"></script><script defer src="assets/site.js?v=results-table-20261126"></script><script defer src="assets/hero.js"></script><script defer src="assets/section-scroll.js?v=section-fit-20261126"></script><script defer src="data/experiments.js?v=commonsense-20261126"></script><script defer src="assets/experiments.js?v=commonsense-20261126"></script><script defer src="assets/reading-position.js?v=section-fit-20261126"></script>
+</head>
+<body id="top">
+<a class="skip-link" href="#memory">Skip to the paper</a>
+<header class="site-header">
+  <a href="#top" class="wordmark" aria-label="RAM-Net home"><svg viewBox="0 0 32 32" aria-hidden="true"><g fill="var(--neutral-8)"><rect x="12" y="2" width="8" height="8" rx="1.6"/><rect x="22" y="2" width="8" height="8" rx="1.6"/><rect x="2" y="12" width="8" height="8" rx="1.6"/><rect x="12" y="12" width="8" height="8" rx="1.6"/><rect x="22" y="12" width="8" height="8" rx="1.6"/><rect x="2" y="22" width="8" height="8" rx="1.6"/><rect x="12" y="22" width="8" height="8" rx="1.6"/></g><g fill="var(--color-pageAccent)"><rect x="2" y="2" width="8" height="8" rx="1.6"/><rect x="22" y="22" width="8" height="8" rx="1.6"/></g></svg>RAM-Net</a>
+  <div class="header-meta"><span>A visual research story</span><div class="language-switch" role="group" aria-label="Language / 语言"><button type="button" data-language="en" aria-pressed="true">EN</button><button type="button" data-language="zh" aria-pressed="false">中文</button></div></div>
+</header>
+<section class="hero" aria-labelledby="paper-title">
+  <div class="eyebrow">Sequence modeling · Efficient attention</div>
+  <div class="hero-grid"><div>
+    <h1 id="paper-title">RAM-Net<span>Linear-Time Sequence Modeling<br>with Sparsely Addressable State</span></h1>
+    <p class="hero-deck">RAM-Net keeps a large, fixed-size memory and reads and writes only a few slots per step.</p>
+    <div class="hero-actions"><a class="button-link primary" href="#memory">Explore the method <span aria-hidden="true">↓</span></a><a class="text-link" href="#results">See the results ↗</a></div>
+    <div class="hero-resources" role="group" aria-label="Paper and project resources">
+      <a class="resource-link" href="https://arxiv.org/abs/2602.11958" target="_blank" rel="noopener noreferrer" aria-label="Read the paper on arXiv (opens in a new tab)"><img class="resource-logo" src="assets/icons/arxiv.svg" width="16" height="16" alt="">arXiv <span aria-hidden="true">↗</span></a>
+      <a class="resource-link" href="https://github.com/MuonCat/RAM-Net" target="_blank" rel="noopener noreferrer" aria-label="View the code on GitHub (opens in a new tab)"><img class="resource-logo" src="assets/icons/github.svg" width="16" height="16" alt="">GitHub <span aria-hidden="true">↗</span></a>
+      <a class="resource-link" href="https://huggingface.co/kaichengx/RAM-Net-Models/tree/main" target="_blank" rel="noopener noreferrer" aria-label="View the models on Hugging Face (opens in a new tab)"><img class="resource-logo" src="assets/icons/huggingface.svg" width="16" height="16" alt="">Hugging Face <span aria-hidden="true">↗</span></a>
+    </div>
+  </div><div class="hero-visual"><svg viewBox="0 30 470 350" role="img" aria-labelledby="memory-title memory-description">
+<title id="memory-title">A large memory, a small access footprint</title><desc id="memory-description">A current token writes to four random slots, then reads them back. Eight groups of sixteen slots form the memory array. This is a conceptual illustration.</desc>
+<text x="36" y="50" fill="var(--color-eyebrowInk)" font-size="9" letter-spacing="1.8">SPARSELY ADDRESSABLE STATE</text>
+<text x="36" y="72" fill="var(--neutral-7)" font-size="10">Large memory. Sparse access.</text>
+<path d="M 30 87 H 22 V 287 H 30 M 439 87 H 448 V 287 H 439" fill="none" stroke="var(--color-paperEdge)"/>
+<g class="slot-group"><rect class="slot" x="42" y="95" width="17" height="17" rx="2"/><rect class="slot" x="64" y="95" width="17" height="17" rx="2"/><rect class="slot" x="86" y="95" width="17" height="17" rx="2"/><rect class="slot" x="108" y="95" width="17" height="17" rx="2"/><rect class="slot" x="42" y="117" width="17" height="17" rx="2"/><rect class="slot" x="64" y="117" width="17" height="17" rx="2"/><rect class="slot" x="86" y="117" width="17" height="17" rx="2"/><rect class="slot" x="108" y="117" width="17" height="17" rx="2"/><rect class="slot" x="42" y="139" width="17" height="17" rx="2"/><rect class="slot" x="64" y="139" width="17" height="17" rx="2"/><rect class="slot" x="86" y="139" width="17" height="17" rx="2"/><rect class="slot" x="108" y="139" width="17" height="17" rx="2"/><rect class="slot" x="42" y="161" width="17" height="17" rx="2"/><rect class="slot" x="64" y="161" width="17" height="17" rx="2"/><rect class="slot" x="86" y="161" width="17" height="17" rx="2"/><rect class="slot" x="108" y="161" width="17" height="17" rx="2"/></g>
+<g class="slot-group"><rect class="slot" x="143" y="95" width="17" height="17" rx="2"/><rect class="slot" x="165" y="95" width="17" height="17" rx="2"/><rect class="slot" x="187" y="95" width="17" height="17" rx="2"/><rect class="slot" x="209" y="95" width="17" height="17" rx="2"/><rect class="slot" x="143" y="117" width="17" height="17" rx="2"/><rect class="slot" x="165" y="117" width="17" height="17" rx="2"/><rect class="slot" x="187" y="117" width="17" height="17" rx="2"/><rect class="slot" x="209" y="117" width="17" height="17" rx="2"/><rect class="slot" x="143" y="139" width="17" height="17" rx="2"/><rect class="slot" x="165" y="139" width="17" height="17" rx="2"/><rect class="slot" x="187" y="139" width="17" height="17" rx="2"/><rect class="slot" x="209" y="139" width="17" height="17" rx="2"/><rect class="slot" x="143" y="161" width="17" height="17" rx="2"/><rect class="slot" x="165" y="161" width="17" height="17" rx="2"/><rect class="slot" x="187" y="161" width="17" height="17" rx="2"/><rect class="slot" x="209" y="161" width="17" height="17" rx="2"/></g>
+<g class="slot-group"><rect class="slot" x="244" y="95" width="17" height="17" rx="2"/><rect class="slot" x="266" y="95" width="17" height="17" rx="2"/><rect class="slot" x="288" y="95" width="17" height="17" rx="2"/><rect class="slot" x="310" y="95" width="17" height="17" rx="2"/><rect class="slot" x="244" y="117" width="17" height="17" rx="2"/><rect class="slot" x="266" y="117" width="17" height="17" rx="2"/><rect class="slot" x="288" y="117" width="17" height="17" rx="2"/><rect class="slot" x="310" y="117" width="17" height="17" rx="2"/><rect class="slot" x="244" y="139" width="17" height="17" rx="2"/><rect class="slot" x="266" y="139" width="17" height="17" rx="2"/><rect class="slot" x="288" y="139" width="17" height="17" rx="2"/><rect class="slot" x="310" y="139" width="17" height="17" rx="2"/><rect class="slot" x="244" y="161" width="17" height="17" rx="2"/><rect class="slot" x="266" y="161" width="17" height="17" rx="2"/><rect class="slot" x="288" y="161" width="17" height="17" rx="2"/><rect class="slot" x="310" y="161" width="17" height="17" rx="2"/></g>
+<g class="slot-group"><rect class="slot" x="345" y="95" width="17" height="17" rx="2"/><rect class="slot" x="367" y="95" width="17" height="17" rx="2"/><rect class="slot" x="389" y="95" width="17" height="17" rx="2"/><rect class="slot" x="411" y="95" width="17" height="17" rx="2"/><rect class="slot" x="345" y="117" width="17" height="17" rx="2"/><rect class="slot" x="367" y="117" width="17" height="17" rx="2"/><rect class="slot" x="389" y="117" width="17" height="17" rx="2"/><rect class="slot" x="411" y="117" width="17" height="17" rx="2"/><rect class="slot" x="345" y="139" width="17" height="17" rx="2"/><rect class="slot" x="367" y="139" width="17" height="17" rx="2"/><rect class="slot" x="389" y="139" width="17" height="17" rx="2"/><rect class="slot" x="411" y="139" width="17" height="17" rx="2"/><rect class="slot" x="345" y="161" width="17" height="17" rx="2"/><rect class="slot" x="367" y="161" width="17" height="17" rx="2"/><rect class="slot" x="389" y="161" width="17" height="17" rx="2"/><rect class="slot" x="411" y="161" width="17" height="17" rx="2"/></g>
+<g class="slot-group"><rect class="slot" x="42" y="196" width="17" height="17" rx="2"/><rect class="slot" x="64" y="196" width="17" height="17" rx="2"/><rect class="slot" x="86" y="196" width="17" height="17" rx="2"/><rect class="slot" x="108" y="196" width="17" height="17" rx="2"/><rect class="slot" x="42" y="218" width="17" height="17" rx="2"/><rect class="slot" x="64" y="218" width="17" height="17" rx="2"/><rect class="slot" x="86" y="218" width="17" height="17" rx="2"/><rect class="slot" x="108" y="218" width="17" height="17" rx="2"/><rect class="slot" x="42" y="240" width="17" height="17" rx="2"/><rect class="slot" x="64" y="240" width="17" height="17" rx="2"/><rect class="slot" x="86" y="240" width="17" height="17" rx="2"/><rect class="slot" x="108" y="240" width="17" height="17" rx="2"/><rect class="slot" x="42" y="262" width="17" height="17" rx="2"/><rect class="slot" x="64" y="262" width="17" height="17" rx="2"/><rect class="slot" x="86" y="262" width="17" height="17" rx="2"/><rect class="slot" x="108" y="262" width="17" height="17" rx="2"/></g>
+<g class="slot-group"><rect class="slot" x="143" y="196" width="17" height="17" rx="2"/><rect class="slot" x="165" y="196" width="17" height="17" rx="2"/><rect class="slot" x="187" y="196" width="17" height="17" rx="2"/><rect class="slot" x="209" y="196" width="17" height="17" rx="2"/><rect class="slot" x="143" y="218" width="17" height="17" rx="2"/><rect class="slot" x="165" y="218" width="17" height="17" rx="2"/><rect class="slot" x="187" y="218" width="17" height="17" rx="2"/><rect class="slot" x="209" y="218" width="17" height="17" rx="2"/><rect class="slot" x="143" y="240" width="17" height="17" rx="2"/><rect class="slot" x="165" y="240" width="17" height="17" rx="2"/><rect class="slot" x="187" y="240" width="17" height="17" rx="2"/><rect class="slot" x="209" y="240" width="17" height="17" rx="2"/><rect class="slot" x="143" y="262" width="17" height="17" rx="2"/><rect class="slot" x="165" y="262" width="17" height="17" rx="2"/><rect class="slot" x="187" y="262" width="17" height="17" rx="2"/><rect class="slot" x="209" y="262" width="17" height="17" rx="2"/></g>
+<g class="slot-group"><rect class="slot" x="244" y="196" width="17" height="17" rx="2"/><rect class="slot" x="266" y="196" width="17" height="17" rx="2"/><rect class="slot" x="288" y="196" width="17" height="17" rx="2"/><rect class="slot" x="310" y="196" width="17" height="17" rx="2"/><rect class="slot" x="244" y="218" width="17" height="17" rx="2"/><rect class="slot" x="266" y="218" width="17" height="17" rx="2"/><rect class="slot" x="288" y="218" width="17" height="17" rx="2"/><rect class="slot" x="310" y="218" width="17" height="17" rx="2"/><rect class="slot" x="244" y="240" width="17" height="17" rx="2"/><rect class="slot" x="266" y="240" width="17" height="17" rx="2"/><rect class="slot" x="288" y="240" width="17" height="17" rx="2"/><rect class="slot" x="310" y="240" width="17" height="17" rx="2"/><rect class="slot" x="244" y="262" width="17" height="17" rx="2"/><rect class="slot" x="266" y="262" width="17" height="17" rx="2"/><rect class="slot" x="288" y="262" width="17" height="17" rx="2"/><rect class="slot" x="310" y="262" width="17" height="17" rx="2"/></g>
+<g class="slot-group"><rect class="slot" x="345" y="196" width="17" height="17" rx="2"/><rect class="slot" x="367" y="196" width="17" height="17" rx="2"/><rect class="slot" x="389" y="196" width="17" height="17" rx="2"/><rect class="slot" x="411" y="196" width="17" height="17" rx="2"/><rect class="slot" x="345" y="218" width="17" height="17" rx="2"/><rect class="slot" x="367" y="218" width="17" height="17" rx="2"/><rect class="slot" x="389" y="218" width="17" height="17" rx="2"/><rect class="slot" x="411" y="218" width="17" height="17" rx="2"/><rect class="slot" x="345" y="240" width="17" height="17" rx="2"/><rect class="slot" x="367" y="240" width="17" height="17" rx="2"/><rect class="slot" x="389" y="240" width="17" height="17" rx="2"/><rect class="slot" x="411" y="240" width="17" height="17" rx="2"/><rect class="slot" x="345" y="262" width="17" height="17" rx="2"/><rect class="slot" x="367" y="262" width="17" height="17" rx="2"/><rect class="slot" x="389" y="262" width="17" height="17" rx="2"/><rect class="slot" x="411" y="262" width="17" height="17" rx="2"/></g>
+<g class="hero-routes" aria-hidden="true"><path class="route"/><path class="route"/><path class="route"/><path class="route"/></g>
+<rect x="213" y="327" width="44" height="33" rx="5" fill="color-mix(in srgb, var(--color-pageAccent) 20%, transparent)" stroke="var(--tone-sky)"/>
+<text x="235" y="340" fill="var(--tone-sky-ink)" font-size="10" font-weight="600" text-anchor="middle">current</text>
+<text x="235" y="353" fill="var(--tone-sky-ink)" font-size="10" font-weight="600" text-anchor="middle">token</text>
+</svg></div></div>
+  <div class="hero-summary"><span class="micro">The idea, in brief</span><div>
+<p>Borrow the philosophy of <strong>computer RAM</strong>: <strong>manage memory by address</strong>, and let the model use <strong class="text-highlight">pointers</strong> for <strong class="text-highlight">pinpoint access</strong> and <strong class="text-highlight">localized updates</strong>.</p>
+  </div></div>
+</section>
+<nav class="chapter-nav" aria-label="Paper chapters"><div class="nav-inner"><span class="nav-label">IN THIS PAPER</span><div class="chapter-links"><a href="#memory"><span>01</span>Motivation</a><a href="#architecture"><span>02</span>Architecture</a><a href="#addressing"><span>03</span>Addressing</a><a href="#position"><span>04</span>CAPE</a><a href="#update"><span>05</span>GSU</a><a href="#execution"><span>06</span>Execution</a><a href="#results"><span>07</span>Results</a><a href="#retrieval-probe"><span>08</span>Retrieval Traces</a><a href="#head-probes"><span>09</span>Address Patterns</a><a href="#slot-usage"><span>10</span>Access Patterns</a><a href="#hardware"><span>11</span>Hardware</a></div><button class="autoplay-toggle" id="autoplay-toggle" type="button" aria-pressed="false" aria-label="Start automatic section playback"><span class="autoplay-icon" aria-hidden="true"></span><span>Auto play</span></button></div><div class="reading-progress" aria-hidden="true"></div></nav>
+<noscript><p>The paper is readable without JavaScript. Enable JavaScript to explore the interactive figures.</p></noscript>
+<main class="article" id="paper">
+<section class="paper-section" id="memory" aria-labelledby="heading-memory"><div class="section-opening">
+<div class="section-heading"><div class="section-kicker"><span class="section-number">01</span><span class="section-name"><span class="section-name-text">Motivation</span></span></div><div><h2 id="heading-memory">Larger State, Sparser Access</h2><p class="section-subtitle">The cost of history</p></div></div>
+<figure class="exhibit-figure" id="figure-1">
+  <div class="figure-stage"><div class="embedded-exhibit" data-exhibit="attn_cmp" role="group" aria-label="Five ways to organize history" style="min-height:310px"></div></div>
+</figure>
+</div>
+<div class="prose">
+<p>A sequence model keeps information from past tokens in a memory state and retrieves what it needs at each step.
+Its efficiency depends on both the space needed to store that history and the amount accessed per step.</p>
+<p>Full attention <a class="cite" href="#ref-1">[1]</a> keeps one key–value entry per token and compares each query against all of them, so both costs grow with sequence length.
+KV compression, such as KV cache quantization and MLA, reduces cache storage per token. Sparse attention reads fewer positions per step. In both cases, the cache typically grows with sequence length.</p>
+<p>Mainstream linear attention <a class="cite" href="#ref-2">[2]</a> compresses history into a fixed-size state.
+In most designs, each step reads and writes the entire state. Tokens share that state and can interfere with one another. A larger state also costs more to access per step.</p>
+<p>RAM-Net divides this fixed-size state into many addressable slots, and each step reads and writes only a few selected ones.
+Tokens interfere only where their slot accesses overlap. With the same Top-K, adding slots increases capacity without increasing per-step access.</p>
+</div><div class="comparison-table" role="region" aria-label="Comparison of memory mechanisms" tabindex="0"><table>
+<thead><tr><th scope="col">Method</th><th scope="col">How history is stored</th><th scope="col">What each step accesses</th></tr></thead>
+<tbody>
+<tr><td>Full attention</td><td>One key–value entry per token</td><td>All entries</td></tr>
+<tr><td>KV cache quantization</td><td>One low-precision key–value entry per token</td><td>All cached positions</td></tr>
+<tr><td>Multi-head Latent Attention (MLA)</td><td>One compressed latent representation per token</td><td>All cached positions</td></tr>
+<tr><td>Sparse attention</td><td>One entry per token in most methods</td><td>A selected group of entries</td></tr>
+<tr><td>Linear attention</td><td>A single fixed-size state</td><td>The entire state in most designs</td></tr>
+<tr><td>RAM-Net</td><td>A fixed-size array of slots</td><td>A few selected slots</td></tr>
+</tbody>
+</table></div></section>
+<section class="paper-section" id="architecture" aria-labelledby="heading-architecture"><div class="section-opening">
+<div class="section-heading"><div class="section-kicker"><span class="section-number">02</span><span class="section-name"><span class="section-name-text">Architecture</span></span></div><div><h2 id="heading-architecture">RAM-Net = Sparse&nbsp;Addressing + Localized Updates</h2><p class="section-subtitle">Product Softmax · CAPE · Gated Sparse Update</p></div></div>
+<figure class="exhibit-figure" id="figure-2">
+  <div class="figure-stage"><div class="embedded-exhibit" data-exhibit="ramnet_arch" role="group" aria-label="From a token to a memory operation" style="min-height:850px"></div></div>
+</figure>
+</div>
+<div class="prose">
+<p>RAM-Net separates <strong class="text-highlight">address-based access</strong> from <strong class="text-highlight">localized slot updates</strong>.
+The Address Decoder selects sparse read and write addresses. CAPE then shifts them according to token position.
+Gated Sparse Update (GSU) controls how each selected write slot retains its history and incorporates new information.
+These components operate on a fixed-size array of <span class="math">|𝒜|</span> slots, each storing a vector at an integer address.</p>
+<p>For each token, learned projections produce three vectors: a <strong>key</strong> to select write slots, a <strong>query</strong> to select read slots, and a <strong>value</strong> to store.
+Three components connect these inputs to the slot memory:</p>
+<ol class="stage-list">
+<li><strong>Address Decoder.</strong> Product Softmax converts one group of scores per address digit into weights over slots. Top-<span class="math"><i>K</i></span> keeps the <strong class="text-highlight">integer addresses and weights</strong> of the <span class="math"><i>K</i></span> highest-weight slots.
+The decoder uses the key for content-based writes and the query for content-based reads.</li>
+<li><strong>Cyclic Address Positional Embedding (CAPE).</strong> On heads that use CAPE, token position shifts the decoded read and write addresses while preserving their weights.
+Read–write matching on these heads depends on both content and <strong class="text-highlight">relative position</strong>. The other heads use content alone.</li>
+<li><strong>Gated Sparse Update (GSU).</strong> GSU uses the incoming value and write weights to <strong class="text-highlight">update only the slots selected for writing</strong>.
+Each of these slots independently controls how much history to retain and how much new content to incorporate.</li>
+</ol>
+<p>After the update, the model takes a weighted sum of the contents of the slots selected for reading, then normalizes, gates, and projects the result.
+The Address Decoder and CAPE determine where information is read and written, while GSU determines what each selected write slot retains and updates.
+The figure illustrates 32 slots with Top-4 access; Sections 3, 4, and 5 explain the three components in detail.</p>
+<p>Together, these components decouple memory capacity from the per-step access budget.
+The slot count <span class="math">|𝒜|</span> sets <strong class="text-highlight">the size of the state</strong>, while <span class="math"><i>K</i></span> sets <strong class="text-highlight">how many slots each read or write accesses</strong>.
+Neither grows with sequence length, so storage and per-token cost stay constant as the context grows.</p>
+</div></section>
+<section class="paper-section" id="addressing" aria-labelledby="heading-addressing"><div class="section-opening">
+<div class="section-heading"><div class="section-kicker"><span class="section-number">03</span><span class="section-name"><span class="section-name-text">Addressing</span></span></div><div><h2 id="heading-addressing">Efficient Sparse Addressing</h2><p class="section-subtitle">Product Softmax</p></div></div>
+<figure class="exhibit-figure" id="figure-3">
+  <div class="figure-stage"><div class="embedded-exhibit" data-exhibit="product_softmax" role="group" aria-label="One product structure. Five perspectives." style="min-height:950px"></div></div>
+  <figcaption class="figure-interaction-hint">Select a view or adjust Top-K<span class="fine-interaction-hint">; drag factor weights to reshape the address distribution</span>.</figcaption>
+</figure>
+</div>
+<div class="prose">
+<p>Section 2 introduced the Address Decoder, which selects a small set of memory slots and assigns their weights.
+The challenge is to make <strong class="text-highlight">address selection itself efficient</strong> as memory grows, while keeping the key and query compact.</p>
+<p><strong class="text-highlight">Product Softmax</strong> combines several low-dimensional distributions to assign weights to a much larger set of slots.</p>
+<h3>Definition and Calculation</h3>
+<p>First, write each integer slot address <span class="math"><i>a</i></span> as <span class="math"><i>U</i></span> digits in base <span class="math"><i>d<sub>p</sub></i></span>, giving <span class="math">|𝒜| = <i>d<sub>p</sub></i><sup><i>U</i></sup></span> possible addresses.
+Here, <span class="math"><i>a</i><sup>(<i>u</i>)</sup></span> denotes <strong>the value at digit position <span class="math"><i>u</i></span></strong>, one of <span class="math">0, …, <i>d<sub>p</sub></i> − 1</span>; <span class="math"><i>u</i> = 0</span> is the least significant digit.</p>
+<p>The key <span class="math"><b>k</b><sub><i>t</i></sub></span> has <span class="math"><i>d<sub>k</sub></i> = <i>U d<sub>p</sub></i></span> dimensions.
+Split it into <span class="math"><i>U</i></span> sub-vectors <span class="math"><b>k</b><sub><i>t</i></sub><sup>(<i>u</i>)</sup></span>, each with <span class="math"><i>d<sub>p</sub></i></span> entries.
+Each sub-vector supplies <strong class="text-highlight">scores for one address digit</strong> <span class="math"><i>a</i><sup>(<i>u</i>)</sup></span>, one score for each possible value.
+The computation below normalizes the scores within each group to produce digit distributions. Their product gives the slot weights. The query is decoded in the same way.</p>
+<div class="equation product-softmax-equations" role="group" aria-label="Product Softmax equations">
+<img class="equation-image equation-wide" style="width:34.3em" src="assets/figures/product-softmax-equation.svg?v=topk-20261126" alt="Product Softmax equations: per-digit softmax, address probabilities, and Top-K truncation">
+<img class="equation-image equation-stacked" style="width:12.7em" src="assets/figures/product-softmax-equation-stacked.svg?v=topk-20261126" alt="Product Softmax equations: per-digit softmax, address probabilities, and Top-K truncation">
+</div>
+<ol class="stage-list">
+<li><strong class="text-highlight">Normalize each digit:</strong> apply a softmax to each sub-vector to obtain its digit distribution. The temperature <span class="math">τ &gt; 0</span> controls how sharply each digit selects among its possible values.</li>
+<li><strong class="text-highlight">Multiply across digits:</strong> a slot’s probability is the product of the probabilities of its digits.</li>
+<li><strong class="text-highlight">Keep only Top-K:</strong> the truncation operator <span class="math">𝒯<sub><i>K</i></sub></span> retains the <span class="math"><i>K</i></span> largest probabilities and sets all others to zero, without renormalizing the retained weights. The result <span class="math">𝒟<sub><i>K</i>,<i>U</i></sub>(<b>k</b><sub><i>t</i></sub>)</span> is the sparse address decoded from the key; the query is decoded into a read address in the same way.</li>
+</ol>
+<p>The slot count <span class="math">|𝒜| = <i>d<sub>p</sub></i><sup><i>U</i></sup></span> grows exponentially with the number of digits <span class="math"><i>U</i></span>, while the key and query dimension <span class="math"><i>d<sub>k</sub></i> = <i>U d<sub>p</sub></i></span> grows only linearly, so <strong class="text-highlight"><span class="math"><i>U d<sub>p</sub></i></span> scores suffice to address all <span class="math">|𝒜|</span> slots</strong>.
+For example, <span class="math">|𝒜| = 1024 = 4<sup>5</sup></span> slots require only 20 scores.
+Moreover, each digit distribution is shared by many slots, so a learning signal from a selected slot also updates the factors used by other addresses.</p>
+<p>Below, we interpret Product Softmax from five different perspectives.</p>
+<div class="addressing-perspectives">
+<h3>Soft Radix Address</h3>
+<p>This is the view used in the definition above: after softmax, each score group makes a <strong class="text-highlight">soft choice for one address digit</strong>.
+Each digit has <span class="math"><i>d<sub>p</sub></i></span> possible values; combining one value from each of the <span class="math"><i>U</i></span> groups forms a complete address.
+The product of those digit probabilities gives the weight of that address.</p>
+<h3>Multilevel Decision Tree</h3>
+<p>This decision tree is a <strong class="text-highlight">prefix tree</strong>. Each internal node represents an address prefix, with one branch for each of the <span class="math"><i>d<sub>p</sub></i></span> possible values of the next digit.
+At each level, one score group supplies the branch probabilities, so <strong class="text-highlight">multiple choices can carry weight simultaneously</strong>.
+Each leaf represents a complete slot address. Its weight is the product of the branch probabilities along the path.</p>
+<h3>Joint Distribution</h3>
+<p>Product Softmax defines a <strong class="text-highlight"><span class="math"><i>U</i></span>-dimensional joint distribution</strong>, with <span class="math"><i>d<sub>p</sub></i></span> possible values along each axis.
+Each normalized score group supplies one axis’s marginal distribution; multiplying these independent factors gives the probability at every grid point.
+A peaked factor concentrates weight on a slice of the space; combining factors focuses it at the slices’ intersections.
+The figure shows <span class="math"><i>U</i> = <i>d<sub>p</sub></i> = 4</span>.</p>
+<h3>Regroupable Address</h3>
+<p>Several digits can be <strong class="text-highlight">jointly encoded as one larger address digit</strong>: a group of <span class="math"><i>m</i></span> digits has <span class="math"><i>d<sub>p</sub></i><sup><i>m</i></sup></span> possible values.
+Its distribution is the product of the original digit distributions, so regrouping changes the shape of the address space without changing any slot weight.
+In the figure, three base-4 digits become one 64-way digit, yielding 64 × 4 and 4 × 64 views of the same slots.</p>
+<h3>Waveform Modulation</h3>
+<p>For any flat address <span class="math"><i>a</i></span>, the slot weight <span class="math">ρ<sub><i>U</i></sub>(<b>k</b><sub><i>t</i></sub>)[<i>a</i>]</span> is the <strong class="text-highlight">pointwise product of <span class="math"><i>U</i></span> sub-functions</strong>, where <span class="math">φ<sup>(<i>u</i>)</sup>(<b>k</b><sub><i>t</i></sub>)[<i>a</i>] = <b>p</b><sub><i>t</i></sub><sup>(<i>u</i>)</sup>[<i>a</i><sup>(<i>u</i>)</sup>]</span>.
+As <span class="math"><i>a</i></span> runs through the slot array, wave <span class="math"><i>u</i></span> holds each value for <span class="math"><i>d<sub>p</sub></i><sup><i>u</i></sup></span> consecutive addresses and repeats every <span class="math"><i>d<sub>p</sub></i><sup><i>u</i> + 1</sup></span> addresses.
+Low-order digits therefore produce short steps and fast cycles; higher-order digits produce longer plateaus and slower envelopes.</p>
+</div>
+<p>Soft radix describes digit choices; the prefix tree organizes their combinations; the joint distribution places them in <span class="math"><i>U</i></span> dimensions; regrouping combines digits into larger coordinates; and waveforms lay the factors out along the address axis.
+These are <strong class="text-highlight">five equivalent views of the same Product Softmax distribution</strong>, each useful in a different setting.</p>
+<p>The tree view supports <strong class="text-highlight">exact Top-<span class="math"><i>K</i></span> pruning</strong>: keep the <span class="math"><i>K</i></span> strongest prefixes at each level, evaluating at most <span class="math"><i>K d<sub>p</sub></i></span> candidates per level without constructing the full slot distribution.
+The joint view explains <strong class="text-highlight">gradient broadcast</strong>: learning at one slot updates axis factors that are shared by many other slots.
+The waveform view explains <strong class="text-highlight">CAPE’s shift equivalence</strong>: circularly shifting the full distribution is equivalent to shifting every factor waveform by the same amount before multiplying them.</p>
+</div></section>
+<section class="paper-section" id="position" aria-labelledby="heading-position"><div class="section-opening">
+<div class="section-heading"><div class="section-kicker"><span class="section-number">04</span><span class="section-name"><span class="section-name-text">CAPE</span></span></div><div><h2 id="heading-position">Position-Aware Addressing</h2><p class="section-subtitle">Relative position</p></div></div>
+<figure class="exhibit-figure" id="figure-4">
+  <div class="figure-stage"><div class="embedded-exhibit" data-exhibit="cape" role="group" aria-label="Content meets relative position" style="min-height:690px"></div></div>
+  <figcaption class="figure-interaction-hint">Toggle CAPE in the diagram<span class="fine-interaction-hint">; drag read or write weights</span> to compare address overlap.</figcaption>
+</figure>
+</div>
+<div class="prose">
+<p>Without a position-dependent shift, Product Softmax maps identical keys or queries to the same absolute slot addresses.
+Cyclic Address Positional Embedding (CAPE) makes read–write matching depend on both <strong class="text-highlight">content and relative position</strong>.</p>
+<p>At token position <span class="math"><i>t</i></span>, CAPE shifts each decoded address by <span class="math">−<i>t</i></span>, keeping its weight unchanged.
+Only the addresses shift. The stored content stays in place, and addresses wrap around the slot array.</p>
+<p>A write at position <span class="math"><i>s</i></span> is shifted by <span class="math">−<i>s</i></span>, while a read at <span class="math"><i>t</i></span> is shifted by <span class="math">−<i>t</i></span>.
+For a given key and query, their overlap depends on <strong class="text-highlight">the relative distance <span class="math"><i>t</i> − <i>s</i></span> modulo the number of slots</strong>. Distances one full turn apart produce the same alignment.
+Like rotary position embeddings (RoPE), CAPE introduces relative position, but through address shifts rather than rotations of keys and queries. The physical accesses still use integer slot addresses.</p>
+<p>Because this is a permutation of slot addresses, each read or write still accesses <span class="math"><i>K</i></span> slots.
+RAM-Net combines CAPE heads for relative-position patterns with heads without positional embeddings (NoPE) for associations independent of distance.
+Both keep the same sparse access budget.</p>
+</div></section>
+<section class="paper-section" id="update" aria-labelledby="heading-update"><div class="section-opening">
+<div class="section-heading"><div class="section-kicker"><span class="section-number">05</span><span class="section-name"><span class="section-name-text">GSU</span></span></div><div><h2 id="heading-update">Balancing Retention and New Information</h2><p class="section-subtitle">Updating slots</p></div></div>
+<figure class="exhibit-figure" id="figure-5">
+  <div class="figure-stage"><div class="embedded-exhibit" data-exhibit="gsu" role="group" aria-label="How a selected slot changes" style="min-height:620px"></div></div>
+  <figcaption class="figure-interaction-hint">Select a stage<span class="fine-interaction-hint">, adjust γ, or drag a value</span> to follow the slot update.</figcaption>
+</figure>
+</div>
+<div class="prose">
+<p>Gated Sparse Update (GSU) performs <strong class="text-highlight">per-slot test-time training (TTT)</strong> <a class="cite" href="#ref-3">[3]</a>: each slot selected for writing acts as an online learner, moving its stored content toward the incoming value with one gradient step.
+Its local objective is <span class="math">ℓ<sub><i>t</i></sub>(<b>s</b>) = ½‖<b>s</b> − <b>v</b><sub><i>t</i></sub>‖<sup>2</sup></span>, with a learning rate adapted to the slot’s history and the current input.</p>
+<p>A forgetting gate over the entire state would touch every slot at every step, defeating sparse access.
+GSU applies forgetting and learning only to slots selected for writing. Each one balances its own history against the incoming value. All other slots keep their contents and mass unchanged.</p>
+<p>Each slot <span class="math"><i>a</i></span> maintains a content vector <span class="math"><b>s</b><sub><i>t</i></sub>[<i>a</i>]</span> and a scalar <strong class="text-highlight">slot mass</strong> <span class="math"><i>m</i><sub><i>t</i></sub>[<i>a</i>]</span>. Mass measures the accumulated write weight retained in the slot and gives its contents inertia. For the same incoming write weight, more retained mass means a smaller learning rate and a smaller change in content.
+Given the current write weight <span class="math"><i>w</i><sub><i>t</i></sub>[<i>a</i>]</span> and value <span class="math"><b>v</b><sub><i>t</i></sub></span>, the complete update is:</p>
+<div class="equation" role="group" aria-label="Gated sparse update equations">
+<img class="equation-image" src="assets/figures/gsu-equation.svg" alt="Gated sparse update equations">
+</div>
+<p>Read the equations from top to bottom, in the same order as the animation:</p>
+<ul class="equation-notes">
+<li><strong class="text-highlight">Retention (<span class="math">λ</span>):</strong> starts from <span class="math">1 − <i>w</i><sub><i>t</i></sub>[<i>a</i>]</span>, so a stronger write retains less historical mass. The input-dependent modulator <span class="math">γ<sub><i>t</i></sub></span> adjusts this baseline in logit space: a larger <span class="math">γ</span> means more forgetting. A learned projection produces one <span class="math">γ</span> per token and head, shared across slots.</li>
+<li><strong class="text-highlight">Slot mass (<span class="math"><i>m</i></span>):</strong> keep a fraction <span class="math">λ<sub><i>t</i></sub>[<i>a</i>]</span> of the previous mass, then add the current write weight. Stronger forgetting leaves less mass from earlier writes, so the same new write moves the content further.</li>
+<li><strong class="text-highlight">Learning rate (<span class="math">η</span>):</strong> divide the current write weight by the sum of the updated slot mass and a small <span class="math">ε</span> for numerical stability. A stronger write increases the step, while more retained history reduces it.</li>
+<li><strong class="text-highlight">Content (<span class="math">s</span>):</strong> move an <span class="math">η</span> fraction of the way from the current content toward <span class="math"><b>v</b><sub><i>t</i></sub></span>. A small <span class="math">η</span> preserves history; an <span class="math">η</span> near 1 lets the new value dominate.</li>
+</ul>
+<p>As a result, GSU has three properties:</p>
+<ol class="stage-list">
+<li><strong class="text-highlight">Exact sparsity:</strong> for a slot not selected for writing, <span class="math"><i>w</i><sub><i>t</i></sub>[<i>a</i>] = 0</span> gives <span class="math">λ<sub><i>t</i></sub>[<i>a</i>] = 1</span> and <span class="math">η<sub><i>t</i></sub>[<i>a</i>] = 0</span>, so both its content and mass stay unchanged. Writes from different tokens interact only at the slots they jointly address.</li>
+<li><strong class="text-highlight">Bounded content:</strong> since <span class="math">η<sub><i>t</i></sub>[<i>a</i>] ∈ [0, 1)</span>, each update is a convex combination of the previous content and <span class="math"><b>v</b><sub><i>t</i></sub></span>, keeping the slot’s content on the same scale as the input values, regardless of how many writes it receives.</li>
+<li><strong class="text-highlight">Adaptive learning rate:</strong> the current write weight and historical mass set each slot’s learning rate, while <span class="math">γ<sub><i>t</i></sub></span> adjusts retention for the current token and head. As <span class="math">γ<sub><i>t</i></sub> → −∞</span>, the slot approaches a write-weighted running average; as <span class="math">γ<sub><i>t</i></sub> → +∞</span>, each write nearly overwrites the slot. The model learns when to preserve history and when to adapt quickly.</li>
+</ol>
+</div></section>
+<section class="paper-section" id="execution" aria-labelledby="heading-execution"><div class="section-opening">
+<div class="section-heading"><div class="section-kicker"><span class="section-number">06</span><span class="section-name"><span class="section-name-text">Execution</span></span></div><div><h2 id="heading-execution">Parallel Work Across Memory Slots</h2><p class="section-subtitle">CUDA · Sparse access on the GPU</p></div></div>
+<figure class="exhibit-figure" id="figure-6">
+  <div class="figure-stage"><div class="embedded-exhibit" data-exhibit="cal_pipeline" role="group" aria-label="From scattered events to parallel work" style="min-height:840px"></div></div>
+</figure>
+</div>
+<div class="prose">
+<p>Sparse reads and writes touch scattered locations in memory, giving the GPU an irregular access pattern.
+During training and prefill—the initial processing of a prompt—RAM-Net organizes this work into <strong class="text-highlight">two stages: decode addresses, then execute by slot</strong>.</p>
+<h3>1. Parallel Address Decoding</h3>
+<p>Decode the read and write addresses of all tokens and heads in parallel.
+Each decoder computes one small softmax per address digit in registers, then extends and prunes Top-<span class="math"><i>K</i></span> prefixes one level at a time.
+Log-space sums replace products to avoid numerical underflow. The result is a set of integer slot addresses and their weights, without constructing the full slot distribution.</p>
+<h3>2. Slot-Parallel Execution</h3>
+<p>Turn these addresses into read and write events, <strong class="text-highlight">group them by slot, and order each slot’s events by time</strong>.
+Different slots, and the vector dimensions within each slot, run in parallel; events within one slot follow the <strong class="text-highlight">causal order</strong> of the recurrence.
+Each read contributes to its token’s output. Slots without events are skipped, so state-update work follows the actual accesses rather than the full memory capacity.</p>
+<p>These two stages organize training and prefill over a whole sequence. Autoregressive decoding handles one token at a time and accesses only that token’s selected slots.</p>
+</div></section>
+<section class="paper-section" id="results" data-cycle-ms="16000" aria-labelledby="heading-results"><div class="section-heading"><div class="section-kicker"><span class="section-number">07</span><span class="section-name"><span class="section-name-text">Results</span></span></div><div><h2 id="heading-results">Quality and State Access</h2><p class="section-subtitle">Evidence &amp; trade-offs</p></div></div>
+<div class="metric-grid" aria-label="Selected experimental results">
+<div class="metric"><strong>0.4<span class="metric-unit">M</span></strong><span>Active state · 340M Top-8</span><small>26.6M total state elements</small></div>
+<div class="metric"><strong>72.9</strong><span>S-NIAH average · 340M Top-32</span><small>Three tasks · 1K–16K contexts</small></div>
+<div class="metric"><strong>15.90</strong><span>WikiText perplexity · 1.3B Top-16</span><small>Lower is better</small></div>
+</div>
+<div class="prose results-intro"><p>These tables compare RAM-Net with Transformer++ <a class="cite" href="#ref-4">[4]</a> and the recurrent baselines Gated DeltaNet <a class="cite" href="#ref-6">[6]</a>, DeltaNet <a class="cite" href="#ref-12">[12]</a>, Mamba2 <a class="cite" href="#ref-5">[5]</a>, GLA <a class="cite" href="#ref-7">[7]</a>, GSA <a class="cite" href="#ref-8">[8]</a>, and MoM <a class="cite" href="#ref-13">[13]</a> on language modeling, long-context retrieval, real-world recall, and per-step state access.</p></div>
+<div class="experiment-tabs" role="tablist" aria-label="Experiment results" hidden>
+<button type="button" role="tab" id="tab-language" aria-controls="experiment-language" aria-selected="true">Language &amp; commonsense</button>
+<button type="button" role="tab" id="tab-sniah" aria-controls="experiment-sniah" aria-selected="false" tabindex="-1">S-NIAH retrieval</button>
+<button type="button" role="tab" id="tab-tasks" aria-controls="experiment-tasks" aria-selected="false" tabindex="-1">Real-world recall</button>
+<button type="button" role="tab" id="tab-decoding" aria-controls="experiment-decoding" aria-selected="false" tabindex="-1">Decoding speed</button>
+</div>
+<article class="experiment-panel" id="experiment-language" aria-labelledby="title-language">
+<h3 id="title-language">Language Modeling and Commonsense Reasoning</h3>
+<div class="experiment-scroll" role="region" aria-label="Language Modeling and Commonsense Reasoning data table" tabindex="0">
+<table class="experiment-table" data-benchmark="language"><caption>Language Modeling and Commonsense Reasoning — 340M and 1.3B models</caption><thead></thead>
+</table></div>
+<p class="experiment-key">↓ Lower is better. ↑ Higher is better. State sizes are in millions of elements. Active state counts the state elements accessed per step. Transformer++ state sizes are reported for a 2,048-token context. Commonsense Avg. is the mean accuracy across the ten tasks from MMLU through Wino.</p>
+<p class="experiment-key">Within each model size, bold marks the best value in each column and underlining marks the next-best distinct value. Tied values receive the same mark.</p>
+<p>At 340M, RAM-Net Top-32 achieves <strong class="text-highlight">the lowest WikiText perplexity (25.87) and the highest mean accuracy on the commonsense tasks (50.9%)</strong>. At 1.3B, Top-16 reaches a WikiText perplexity of 15.90, close to Gated DeltaNet’s 15.85, and Top-32 ranks second on the commonsense tasks (58.1%), behind Gated DeltaNet (58.7%). This average rises with Top-K at both model sizes.</p>
+</article>
+<article class="experiment-panel" id="experiment-sniah" aria-labelledby="title-sniah">
+<h3 id="title-sniah">S-NIAH: Retrieval Across Context Lengths</h3>
+<div class="experiment-scroll" role="region" aria-label="S-NIAH: Retrieval Across Context Lengths data table" tabindex="0">
+<table class="experiment-table" data-benchmark="sniah"><caption>S-NIAH: Retrieval Across Context Lengths — 340M and 1.3B models</caption><thead></thead>
+</table></div>
+<p class="experiment-key">↑ Higher is better for all scores. Columns within each task give the context length.</p>
+<p class="experiment-key">Within each model size, bold marks the best value in each column and underlining marks the next-best distinct value. Tied values receive the same mark.</p>
+<p>The single-needle S-NIAH tasks from RULER <a class="cite" href="#ref-9">[9]</a> span 1K–16K tokens, up to four times the training context length. RAM-Net achieves <strong class="text-highlight">the highest average at both scales</strong>, with Top-32 scoring 72.9 at 340M (DeltaNet reaches 54.5) and Top-16 scoring 70.1 at 1.3B (Mamba2 reaches 62.4). All RAM-Net variants stay near-perfect through 16K on S-NIAH-1. S-NIAH-2 and S-NIAH-3 use diverse natural text as filler. At 1.3B, Top-16 leads both harder tasks at 8K and 16K. Its overall average of 70.1 is higher than the 67.0 scored by Top-32.</p>
+</article>
+<article class="experiment-panel" id="experiment-tasks" aria-labelledby="title-tasks">
+<h3 id="title-tasks">Real-World Recall</h3>
+<div class="experiment-scroll" role="region" aria-label="Real-World Recall data table" tabindex="0">
+<table class="experiment-table" data-benchmark="tasks"><caption>Real-World Recall — 340M and 1.3B models</caption><thead></thead>
+</table></div>
+<p class="experiment-key">↑ Higher is better. FDA, SWDE, and NQ are evaluated at context lengths of 512 and 1K; the remaining tasks use the full document.</p>
+<p class="experiment-key">Within each model size, bold marks the best value in each column and underlining marks the next-best distinct value. Tied values receive the same mark.</p>
+<p>These recall-intensive tasks <a class="cite" href="#ref-10">[10]</a> require extracting information from real documents. Transformer++ achieves the highest average at both scales, since its KV cache keeps every context token. Among recurrent models, RAM-Net Top-32 achieves <strong class="text-highlight">the highest average at both scales</strong>, with 32.0 at 340M and 42.7 at 1.3B. At 340M, RAM-Net trails Transformer++ by <strong class="text-highlight">3.1 points</strong>, compared with an 8.2-point gap for Mamba2, the best recurrent baseline at that scale.</p>
+</article>
+<article class="experiment-panel" id="experiment-decoding" aria-labelledby="title-decoding">
+<h3 id="title-decoding">Decoding Throughput</h3>
+<figure class="decoding-figure">
+<div class="decoding-chart" role="img" aria-label="Decoding throughput of the 340M models at batch sizes 1 to 64. At batch size 64, RAM-Net Top-8 reaches about 11K tokens per second, 2.0 times the fastest baseline."></div>
+</figure>
+<p>We benchmark autoregressive decoding of the 340M recurrent models on a single NVIDIA RTX 3060. Each step is captured in a CUDA graph to exclude Python and per-kernel launch overhead from the comparison. At batch size 1, reading model weights dominates, so the models run at similar speed. As the batch grows, <strong class="text-highlight">recurrent-state reads and updates become the bottleneck</strong>.</p>
+<p>At batch size 64, RAM-Net Top-8 achieves <strong class="text-highlight">2.0× the throughput of the fastest baseline</strong>, despite having the largest total state among the compared recurrent models. It accesses the least state per step, <strong class="text-highlight">decoupling decoding speed from total state size</strong>: a large memory supports strong S-NIAH retrieval, while sparse access keeps decoding fast. Increasing <span class="math"><i>K</i></span> trades throughput for higher accuracy.</p>
+<p class="experiment-key">Values are approximate, read from Figure 5 of the paper.</p>
+</article>
+<div class="prose"><p>At 340M, Top-8 accesses <strong class="text-highlight">0.4M of 26.6M state elements</strong> per step, about 1.5% of its total state. At 1.3B, Top-8 accesses 0.8M of 53.2M elements per step, also about 1.5%.</p></div>
+
+<div class="prose results-discussion"><h3>Accuracy and State Access</h3>
+<p>At 340M, moving from Top-8 to Top-32 increases active state from 0.4M to 1.7M elements while total state stays at 26.6M. WikiText perplexity drops from 26.89 to 25.87, the S-NIAH average rises from 64.7 to 72.9, and the real-world recall average from 23.2 to 32.0. At 1.3B, the best setting depends on the task. Top-16 leads the RAM-Net variants on WikiText perplexity and S-NIAH, while Top-32 leads on the commonsense and real-world recall tasks.</p>
+<p>On the synthetic multi-query associative recall (MQAR) benchmark <a class="cite" href="#ref-11">[11]</a>, RAM-Net reaches high accuracy with a smaller total state than most linear recurrent baselines. At comparable accuracy, it accesses about one-tenth as much state per step as those baselines.</p>
+</div><div class="results-note">Retrieval still depends on <strong class="text-highlight">reliable address selection</strong>. Only selected slots contribute to the current read. Adding slots increases capacity, while raising Top-K increases the number of slots accessed per step. The benefit of each change depends on the task.</div></section>
+<section class="paper-section" id="retrieval-probe" aria-labelledby="heading-retrieval-probe"><div class="section-opening">
+<div class="section-heading"><div class="section-kicker"><span class="section-number">08</span><span class="section-name"><span class="section-name-text">Retrieval Traces</span></span></div><div><h2 id="heading-retrieval-probe">Following a Needle Through Memory</h2><p class="section-subtitle">Interpretability · Token–slot–token paths</p></div></div>
+<figure class="exhibit-figure" id="figure-8">
+  <div class="figure-stage"><div class="embedded-exhibit" data-exhibit="niah_probe" role="group" aria-label="Recorded writes and reads across 1,024 memory slots" style="min-height:520px"></div></div>
+</figure>
+</div><div class="prose">
+<p>Attention maps are a common way to examine token-to-token interaction patterns in Transformers and linear-attention models. RAM-Net adds an <strong class="text-highlight">address-level dimension</strong>: we can inspect both the relationship between two tokens and <strong class="text-highlight">which specific slots mediate their communication</strong>. Its read and write addresses expose a token–slot–token path.</p>
+<p>In the S-NIAH traces, <strong class="text-highlight">the fact to retrieve (the needle) and the distractors are written mainly to different sets of slots</strong>. As the model processes more distractors, the needle’s contribution persists in the slots where it was written. When producing the answer, the model reads those slots again. This path helps explain successful retrieval in S-NIAH.</p>
+</div></section>
+<section class="paper-section" id="head-probes" aria-labelledby="heading-head-probes"><div class="section-opening">
+<div class="section-heading"><div class="section-kicker"><span class="section-number">09</span><span class="section-name"><span class="section-name-text">Address Patterns</span></span></div><div><h2 id="heading-head-probes">What Do Shared Addresses Reveal?</h2><p class="section-subtitle">Interpretability · Learned associations</p></div></div>
+<figure class="exhibit-figure" id="figure-9">
+  <div class="figure-stage"><div class="embedded-exhibit" data-exhibit="head_probe" role="group" aria-label="Read and write traces for word pieces and paired punctuation" style="min-height:650px"></div></div>
+</figure>
+</div><div class="prose">
+<p>Slot-level traces provide a <strong class="text-highlight">fine-grained probe of learned token relationships</strong>: which tokens connect, where their information is stored, and how a later token retrieves it. The two examples reveal recognizable patterns of word-piece recombination and punctuation pairing.</p>
+<p>The tokenizer splits <em translate="no">“tokenization”</em> into <em translate="no">“token”</em> and <em translate="no">“ization”</em>. In the displayed head, the later piece reads from slots written by the earlier piece, <strong class="text-highlight">reconnecting fragments of the same word through memory</strong>.</p>
+<p>In the parenthesis example, the words <em translate="no">“white bird”</em> separate the opening and closing marks. The closing parenthesis reads from slots written by the opening parenthesis. The trace shows <strong class="text-highlight">how the head tracks paired punctuation through memory</strong> and identifies the slots that carry the association.</p>
+</div></section>
+<section class="paper-section" id="slot-usage" aria-labelledby="heading-slot-usage"><div class="section-opening">
+<div class="section-heading"><div class="section-kicker"><span class="section-number">10</span><span class="section-name"><span class="section-name-text">Access Patterns</span></span></div><div><h2 id="heading-slot-usage">Emergent Hotspots in Content Access</h2><p class="section-subtitle">Emergent reuse · Hotspots and a long tail</p></div></div>
+<figure class="exhibit-figure" id="figure-10">
+  <div class="figure-stage"><div class="embedded-exhibit" data-exhibit="slot_usage" role="group" aria-label="Accumulated slot access counts" style="min-height:540px"></div></div>
+  <figcaption class="figure-interaction-hint">Switch the head or corpus to compare access concentration<span class="fine-interaction-hint">; hover over a bar to compare cumulative slot and access shares</span>.</figcaption>
+</figure>
+</div><div class="prose">
+<p>As the network selects addresses based on input content, <strong class="text-highlight">hotspots emerge</strong>. A small set of addresses receives a large share of reads and writes, while many others receive few. Top-K limits how many slots each step touches. The concentration comes from the model repeatedly selecting particular addresses across steps.</p>
+<p>Computer memory accesses often concentrate on <strong class="text-highlight">hot data, with a long tail of rarely accessed locations</strong>. Seeing a similar pattern emerge in learned addressing suggests that <strong class="text-highlight">concentrated reuse may be a common feature of computation</strong>: a large memory holds diverse information, while a small set of locations serves many of the repeated accesses.</p>
+<p>This concentration creates an <strong class="text-highlight">opportunity for acceleration through reuse</strong>. Keeping frequently visited state near the execution units can let a small fast memory serve a large share of accesses. A larger, slower backing memory can then provide capacity without serving every operation.</p>
+</div></section>
+<section class="paper-section" id="hardware" aria-labelledby="heading-hardware"><div class="section-opening">
+<div class="section-heading"><div class="section-kicker"><span class="section-number">11</span><span class="section-name"><span class="section-name-text">Hardware</span></span></div><div><h2 id="heading-hardware">Independent Slots, Local Execution</h2><p class="section-subtitle">Multi-issue · Out-of-order · Local caching</p></div></div>
+<figure class="exhibit-figure" id="figure-11">
+  <div class="figure-stage"><div class="embedded-exhibit" data-exhibit="hardware" role="group" aria-label="Conceptual hardware: integer addresses, independent slot engines and on-chip SRAM" style="min-height:480px"></div></div>
+</figure>
+</div><div class="prose">
+<p>Two properties point toward efficient hardware: <strong class="text-highlight">independent slot operations and repeated access to hot state</strong>. The front end generates integer addresses. The back end uses them to issue reads and writes to different slots in parallel.</p>
+<p>Independent slots offer <strong class="text-highlight">multi-issue and local out-of-order execution</strong>, with causal order preserved within each slot. A processor built this way would sit <strong class="text-highlight">between a CPU and a GPU</strong>. It would need simpler dependency tracking than a general-purpose CPU and could schedule slot operations more freely than a single lockstep GPU instruction stream.</p>
+<p>The hotspots suggest a way to <strong class="text-highlight">reduce DRAM traffic with local caching</strong>. Frequently reused state can stay in on-chip SRAM, and consecutive operations on the same slot can keep its state in registers. This offers a way to retain a large memory while serving repeated accesses close to the execution units.</p>
+</div></section>
+<section class="references" id="references" aria-labelledby="heading-references"><div class="prose">
+<h2 id="heading-references">References</h2>
+<ol class="reference-list">
+<li id="ref-1">Vaswani et al. <a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener noreferrer">Attention Is All You Need</a>. <span class="reference-venue">NeurIPS, 2017.</span></li>
+<li id="ref-2">Katharopoulos et al. <a href="https://arxiv.org/abs/2006.16236" target="_blank" rel="noopener noreferrer">Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention</a>. <span class="reference-venue">ICML, 2020.</span></li>
+<li id="ref-3">Sun et al. <a href="https://arxiv.org/abs/2407.04620" target="_blank" rel="noopener noreferrer">Learning to (Learn at Test Time): RNNs with Expressive Hidden States</a>. <span class="reference-venue">arXiv, 2024.</span></li>
+<li id="ref-4">Touvron et al. <a href="https://arxiv.org/abs/2302.13971" target="_blank" rel="noopener noreferrer">LLaMA: Open and Efficient Foundation Language Models</a>. <span class="reference-venue">arXiv, 2023.</span></li>
+<li id="ref-5">Dao and Gu. <a href="https://arxiv.org/abs/2405.21060" target="_blank" rel="noopener noreferrer">Transformers are SSMs: Generalized Models and Efficient Algorithms Through Structured State Space Duality</a>. <span class="reference-venue">ICML, 2024.</span></li>
+<li id="ref-6">Yang, Kautz, and Hatamizadeh. <a href="https://arxiv.org/abs/2412.06464" target="_blank" rel="noopener noreferrer">Gated Delta Networks: Improving Mamba2 with Delta Rule</a>. <span class="reference-venue">ICLR, 2025.</span></li>
+<li id="ref-7">Yang et al. <a href="https://arxiv.org/abs/2312.06635" target="_blank" rel="noopener noreferrer">Gated Linear Attention Transformers with Hardware-Efficient Training</a>. <span class="reference-venue">ICML, 2024.</span></li>
+<li id="ref-8">Zhang et al. <a href="https://arxiv.org/abs/2409.07146" target="_blank" rel="noopener noreferrer">Gated Slot Attention for Efficient Linear-Time Sequence Modeling</a>. <span class="reference-venue">NeurIPS, 2024.</span></li>
+<li id="ref-9">Hsieh et al. <a href="https://arxiv.org/abs/2404.06654" target="_blank" rel="noopener noreferrer">RULER: What’s the Real Context Size of Your Long-Context Language Models?</a> <span class="reference-venue">COLM, 2024.</span></li>
+<li id="ref-10">Arora et al. <a href="https://arxiv.org/abs/2407.05483" target="_blank" rel="noopener noreferrer">Just Read Twice: Closing the Recall Gap for Recurrent Language Models</a>. <span class="reference-venue">arXiv, 2024.</span></li>
+<li id="ref-11">Arora et al. <a href="https://arxiv.org/abs/2312.04927" target="_blank" rel="noopener noreferrer">Zoology: Measuring and Improving Recall in Efficient Language Models</a>. <span class="reference-venue">ICLR, 2024.</span></li>
+<li id="ref-12">Schlag, Irie, and Schmidhuber. <a href="https://arxiv.org/abs/2102.11174" target="_blank" rel="noopener noreferrer">Linear Transformers Are Secretly Fast Weight Programmers</a>. <span class="reference-venue">ICML, 2021.</span></li>
+<li id="ref-13">Du et al. <a href="https://arxiv.org/abs/2502.13685" target="_blank" rel="noopener noreferrer">MoM: Linear Sequence Modeling with Mixture-of-Memories</a>. <span class="reference-venue">arXiv, 2025.</span></li>
+</ol>
+</div></section>
+<section class="paper-section closing" id="closing" data-cycle-ms="3000" aria-labelledby="heading-closing"><div class="section-heading"><div><span class="micro">RAM-Net</span><h2 id="heading-closing">More room to remember. Less to access.</h2></div></div></section>
+</main><footer class="site-footer"><span>RAM-Net · Interactive paper companion</span><a href="#top">Back to top ↑</a></footer>
+</body></html>
